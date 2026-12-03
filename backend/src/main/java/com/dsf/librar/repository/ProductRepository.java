@@ -15,6 +15,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     List<Product> findAllByIdInAndActiveTrue(Collection<Long> ids);
 
+    List<Product> findAllByActiveTrue();
+
     boolean existsByBarcode(String barcode);
 
     @Query("""
