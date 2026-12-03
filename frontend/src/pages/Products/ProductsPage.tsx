@@ -13,6 +13,7 @@ import { useTaxCatalog } from '../../hooks/useTaxCatalog';
 import { resolveTaxes, sumRates } from '../../utils/taxResolver';
 import { finalFromNet, marginFromNet, money } from '../../utils/pricing';
 import { getRelationId, type Product, type ProductRow } from '../../types/productTypes';
+import { STOCK_KEY } from '../../hooks/useStockData';
 
 const { Title } = Typography;
 
@@ -67,7 +68,10 @@ const ProductsPage = () => {
         return term ? rows.filter((r) => `${r.name} ${r.barcode}`.toLowerCase().includes(term)) : rows;
     }, [rows, search]);
 
-    const refresh = () => queryClient.invalidateQueries({ queryKey: PRODUCTS_KEY });
+  const refresh = () => {
+      void queryClient.invalidateQueries({ queryKey: PRODUCTS_KEY });
+      void queryClient.invalidateQueries({ queryKey: STOCK_KEY });
+  };
 
     const changeView = (next: View) => {
         setView(next);

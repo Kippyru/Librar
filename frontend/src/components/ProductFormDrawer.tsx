@@ -5,6 +5,7 @@ import type { InputRef } from 'antd';
 
 import { axiosClient } from '../services/axiosClient';
 import { PRODUCTS_KEY, useCategories, useProducts, useSuppliers } from '../hooks/useProductData';
+import { STOCK_KEY } from '../hooks/useStockData';
 import { useTaxCatalog } from '../hooks/useTaxCatalog';
 import { resolveTaxes, sumRates } from '../utils/taxResolver';
 import { finalFromNet, marginFromNet, money, netFromCost, netFromFinal, roundUpTo } from '../utils/pricing';
@@ -125,7 +126,8 @@ const ProductFormDrawerInner = ({ product, initialBarcode, onClose }: Props) => 
             else await axiosClient.post('/api/product', payload);
 
             message.success(product ? 'Producto actualizado' : 'Producto creado');
-            await queryClient.invalidateQueries({ queryKey: PRODUCTS_KEY });
+          await queryClient.invalidateQueries({ queryKey: PRODUCTS_KEY });
+          await queryClient.invalidateQueries({ queryKey: STOCK_KEY });
             onClose();
         } catch (error) {
             console.error(error);
