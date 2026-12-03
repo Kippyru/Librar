@@ -16,5 +16,13 @@ export const userService = {
         );
 
         return response.data;
-    },
+  },
+
+  getAll: async (): Promise<UserResponse[]> => {
+          const response = await axiosClient.get<UserResponse[]>(
+              "/api/users/list"
+          );
+
+          return response.data;
+      },
 };
