@@ -1,20 +1,13 @@
 import { axiosClient } from './axiosClient';
 
-export type CashRegisterStatus = 'OPEN' | 'CLOSED';
-
-export interface CashRegisterResponse {
-    id: number;
-    sucursalId: number;
-    userId: number;
-    openingAmount: number;
-    closingAmount: number | null;
-    expectedAmount: number | null;
-    difference: number | null;
-    openedAt: string;
-    closedAt: string | null;
-    status: CashRegisterStatus;
-    notes: string | null;
-}
+import type {
+    CashMovementResponse,
+    CashMovementRequest,
+    CashRegisterCountResponse,
+    CashRegisterCloseRequest,
+    CashRegisterOpenRequest,
+    CashRegisterResponse,
+} from '../types/cashType';
 
 export const cashRegisterService = {
     // Get the open register of a sucursal
@@ -30,49 +23,64 @@ export const cashRegisterService = {
     },
 
     // Open a register
-    open: async (sucursalId: number, requestData: unknown) => {
-        const response = await axiosClient.post(
+    open: async (
+        sucursalId: number,
+        requestData: CashRegisterOpenRequest
+    ): Promise<CashRegisterResponse> => {
+        const response = await axiosClient.post<CashRegisterResponse>(
             '/api/cashregister/open',
             requestData,
             { params: { sucursalId } }
         );
+
         return response.data;
     },
 
     // Get the current count
-    count: async (cashRegisterId: number) => {
-        const response = await axiosClient.get(
+    count: async (
+        cashRegisterId: number
+    ): Promise<CashRegisterCountResponse> => {
+        const response = await axiosClient.get<CashRegisterCountResponse>(
             `/api/cashregister/${cashRegisterId}/count`
         );
+
         return response.data;
     },
 
     // Close the register
-    close: async (cashRegisterId: number, requestData: unknown) => {
-        const response = await axiosClient.post(
+    close: async (
+        cashRegisterId: number,
+        requestData: CashRegisterCloseRequest
+    ): Promise<CashRegisterResponse> => {
+        const response = await axiosClient.post<CashRegisterResponse>(
             `/api/cashregister/${cashRegisterId}/close`,
             requestData
         );
+
         return response.data;
     },
 
     // Register a movement
     registerMovement: async (
         cashRegisterId: number,
-        requestData: unknown
-    ) => {
-        const response = await axiosClient.post(
+        requestData: CashMovementRequest
+    ): Promise<CashMovementResponse> => {
+        const response = await axiosClient.post<CashMovementResponse>(
             `/api/cash-registers/${cashRegisterId}/movements`,
             requestData
         );
+
         return response.data;
     },
 
     // List register movements
-    getMovements: async (cashRegisterId: number) => {
-        const response = await axiosClient.get(
+    getMovements: async (
+        cashRegisterId: number
+    ): Promise<CashMovementResponse[]> => {
+        const response = await axiosClient.get<CashMovementResponse[]>(
             `/api/cash-registers/${cashRegisterId}/movements`
         );
+
         return response.data;
     },
 };

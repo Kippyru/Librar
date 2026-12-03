@@ -1,157 +1,264 @@
-import React, {useState, useEffect} from 'react';
-import {Card, Button, Typography, Space, Table, Tag, message, Modal, Form, InputNumber, Input, Select} from 'antd';
-import {cashRegisterService} from '../../services/cashRegisterService'; // Ajusta la ruta a tu archivo
+import { useCallback, useEffect, useState } from 'react';
+
+import {
+    Button,
+    Card,
+    Form,
+    Input,
+    InputNumber,
+    Modal,
+    Select,
+    Space,
+    Table,
+    Tag,
+    Typography,
+    message,
+} from 'antd';
+
+import type { ColumnsType } from 'antd/es/table';
+
+import { userService } from '../../services/userService';
+import { cashRegisterService } from '../../services/cashRegisterService';
+
+import type {
+    CashRegisterResponse,
+    CashMovementResponse,
+    CashMovementType,
+    CashRegisterCountResponse,
+    OpenCashFormValues,
+    MovementFormValues,
+    CloseCashFormValues,
+} from '../../types/cashType';
 
 const {Title, Text} = Typography;
 
 const CashPage = () => {
-    const [loading, setLoading] = useState(false);
-    const [cashRegister, setCashRegister] = useState(null);
-    const [movements, setMovements] = useState([]);
+    const [loading, setLoading] = useState<boolean>(false);
+    const [cashRegister, setCashRegister] =
+        useState<CashRegisterResponse | null>(null);
+    const [movements, setMovements] =
+        useState<CashMovementResponse[]>([]);
     const [isMovementModalVisible, setIsMovementModalVisible] = useState(false);
-    const [movementForm] = Form.useForm();
+    const [movementForm] = Form.useForm<MovementFormValues>();
     const [isCloseModalVisible, setIsCloseModalVisible] = useState(false);
-    const [countData, setCountData] = useState(null); // Guardará el arqueo teórico
-    const [closeForm] = Form.useForm();
+    const [countData, setCountData] =
+        useState<CashRegisterCountResponse | null>(null); // Guardará el arqueo teórico
+  const [closeForm] = Form.useForm<CloseCashFormValues>();
+  const [sucursalId, setSucursalId] = useState<number | null>(null);
 
-    // TODO: In the future, get this ID from logged user in AuthContext/Localstorage
-    const SUCURSAL_ID = 1;
+
+  // 1: search the ingresos/egresos history
+  const fetchMovements = useCallback(
+      async (cashRegisterId: number): Promise<void> => {
+          try {
+              const data =
+                  await cashRegisterService.getMovements(cashRegisterId);
+
+              setMovements(data);
+          } catch (error) {
+              console.error('Error fetching cash movements:', error);
+              message.error('Error al cargar los movimientos de caja');
+          }
+      },
+      []
+  );
+
+  // 2: is there a register open?
+  const fetchCurrentStatus = useCallback(async (): Promise<void> => {
+      setLoading(true);
+
+      try {
+          const currentUser = await userService.getMe();
+
+          if (currentUser.sucursal == null) {
+              setSucursalId(null);
+              setCashRegister(null);
+              setMovements([]);
+
+              message.error(
+                  'El usuario autenticado no tiene una sucursal asignada.'
+              );
+
+              return;
+          }
+
+          setSucursalId(currentUser.sucursal);
+
+          const currentCashRegister =
+              await cashRegisterService.getCurrent(currentUser.sucursal);
+
+          setCashRegister(currentCashRegister);
+
+          await fetchMovements(currentCashRegister.id);
+      } catch (error) {
+          console.error('Error fetching current cash register:', error);
+
+          setCashRegister(null);
+          setMovements([]);
+      } finally {
+          setLoading(false);
+      }
+  }, [fetchMovements]);
+
+  useEffect(() => {
+      void fetchCurrentStatus();
+  }, [fetchCurrentStatus]);
+
+  // 3: column table configuration by Ant Design
+  const columns: ColumnsType<CashMovementResponse> = [
+      {
+          title: 'Fecha y Hora',
+          dataIndex: 'occurredAt',
+          key: 'occurredAt',
+          render: (text: string) => new Date(text).toLocaleString('es-AR'),
+      },
+      {
+          title: 'Tipo',
+          dataIndex: 'type',
+          key: 'type',
+          render: (type: CashMovementType) => (
+              <Tag color={type === 'CASH_IN' ? 'green' : 'red'}>
+                  {type === 'CASH_IN' ? 'INGRESO' : 'EGRESO'}
+              </Tag>
+          ),
+      },
+      {
+          title: 'Motivo',
+          dataIndex: 'reason',
+          key: 'reason',
+      },
+      {
+          title: 'Monto',
+          dataIndex: 'amount',
+          key: 'amount',
+          render: (amount: number) => (
+              <b>
+                  {amount.toLocaleString('es-AR', {
+                      style: 'currency',
+                      currency: 'ARS',
+                  })}
+              </b>
+          ),
+      },
+      {
+          title: 'Descripción',
+          dataIndex: 'description',
+          key: 'description',
+      },
+  ];
+
+  // 4: when the opening is confirmed
+  const handleOpenCashRegister = async (
+      values: OpenCashFormValues
+  ): Promise<void> => {
+      if (sucursalId === null) {
+          message.error('El usuario no tiene una sucursal asignada');
+          return;
+      }
+
+      try {
+          setLoading(true);
+
+          await cashRegisterService.open(sucursalId, values);
+
+          message.success('Caja abierta correctamente');
+
+          setIsOpenModalVisible(false);
+          form.resetFields();
+
+          await fetchCurrentStatus();
+      } catch (error) {
+          console.error('Error opening cash register:', error);
+          message.error('Error al abrir la caja');
+      } finally {
+          setLoading(false);
+      }
+  };
+
+  // 5
+  const handleRegisterMovement = async (
+      values: MovementFormValues
+  ): Promise<void> => {
+      if (!cashRegister) {
+          message.error('No hay una caja abierta');
+          return;
+      }
+
+      try {
+          setLoading(true);
+
+          await cashRegisterService.registerMovement(
+              cashRegister.id,
+              values
+          );
+
+          message.success('Movimiento registrado correctamente');
+
+          setIsMovementModalVisible(false);
+          movementForm.resetFields();
+
+          await fetchCurrentStatus();
+      } catch (error) {
+          console.error('Error registering movement:', error);
+          message.error('Error al registrar el movimiento');
+      } finally {
+          setLoading(false);
+      }
+  };
+
+  // 6 closing procedure
+  const handleOpenCloseModal = async (): Promise<void> => {
+      if (!cashRegister) {
+          message.error('No hay una caja abierta');
+          return;
+      }
+
+      try {
+          setLoading(true);
+
+          const data = await cashRegisterService.count(cashRegister.id);
+
+          setCountData(data);
+          setIsCloseModalVisible(true);
+      } catch (error) {
+          console.error('Error getting cash register count:', error);
+          message.error('Error al obtener el arqueo de caja');
+      } finally {
+          setLoading(false);
+      }
+  };
+
+  const handleCloseCashRegister = async (
+      values: CloseCashFormValues
+  ): Promise<void> => {
+      if (!cashRegister) {
+          message.error('No hay una caja abierta');
+          return;
+      }
+
+      try {
+          setLoading(true);
+
+          await cashRegisterService.close(cashRegister.id, values);
+
+          message.success('Caja cerrada correctamente');
+
+          setCountData(null);
+          setIsCloseModalVisible(false);
+          closeForm.resetFields();
+
+          await fetchCurrentStatus();
+      } catch (error) {
+          console.error('Error closing cash register:', error);
+          message.error('Error al cerrar la caja');
+      } finally {
+          setLoading(false);
+      }
+  };
 
     // to control floating form
     const [isOpenModalVisible, setIsOpenModalVisible] = useState(false);
-    const [form] = Form.useForm();
-
-    // when the opening is confirmed
-    const handleOpenCashRegister = async (values) => {
-        setLoading(true);
-        try {
-            await cashRegisterService.open(SUCURSAL_ID, {
-                openingAmount: values.openingAmount,
-                notes: values.notes
-            });
-            message.success('¡Caja abierta exitosamente!');
-            setIsOpenModalVisible(false); // close modal
-            form.resetFields(); // clear the form
-            fetchCurrentStatus(); // backend executes again, to change the screen
-        } catch (error) {
-            message.error(error.response?.data?.message || 'Error al abrir la caja.');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-
-    useEffect(() => {
-        fetchCurrentStatus();
-    }, []);
-
-    // 1st: is there a register open?
-    const fetchCurrentStatus = async () => {
-        setLoading(true);
-        try {
-            const data = await cashRegisterService.getCurrent(SUCURSAL_ID);
-            setCashRegister(data); // save the open register
-            fetchMovements(data.id); // if it is, we search it's history
-        } catch (error) {
-            // if the backend throws an error, clear the state
-            setCashRegister(null);
-            setMovements([]);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    // 2nd: search the ingresos/egresos history
-    const fetchMovements = async (cashRegisterId) => {
-        try {
-            const data = await cashRegisterService.getMovements(cashRegisterId);
-            setMovements(data);
-        } catch (error) {
-            message.error("Error al cargar el historial de movimientos");
-        }
-    };
-
-    // 3rd: column table configuration by Ant Design
-    const columns = [
-        {
-            title: 'Fecha y Hora',
-            dataIndex: 'occurredAt',
-            key: 'occurredAt',
-            render: (text) => new Date(text).toLocaleString()
-        },
-        {
-            title: 'Tipo',
-            dataIndex: 'type',
-            key: 'type',
-            render: (type) => (
-                <Tag color={type === 'CASH_IN' ? 'green' : 'red'}>
-                    {type === 'CASH_IN' ? 'INGRESO' : 'EGRESO'}
-                </Tag>
-            )
-        },
-        {title: 'Motivo', dataIndex: 'reason', key: 'reason'},
-        {
-            title: 'Monto',
-            dataIndex: 'amount',
-            key: 'amount',
-            render: (amount) => <b>${amount}</b>
-        },
-        {title: 'Descripción', dataIndex: 'description', key: 'description'},
-    ];
-
-    const handleRegisterMovement = async (values) => {
-        setLoading(true);
-        try {
-            await cashRegisterService.registerMovement(cashRegister.id, {
-                type: values.type,
-                reason: values.reason,
-                amount: values.amount,
-                description: values.description
-            });
-            message.success('Movimiento registrado exitosamente');
-            setIsMovementModalVisible(false);
-            movementForm.resetFields(); // clear form
-            fetchMovements(cashRegister.id); // reload the table to see new movement
-        } catch (error) {
-            message.error(error.response?.data?.message || 'Error al registrar el movimiento.');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    //closing procedure
-    const handleOpenCloseModal = async () => {
-        setLoading(true);
-        try {
-            const data = await cashRegisterService.count(cashRegister.id);
-            setCountData(data);
-            setIsCloseModalVisible(true);
-        } catch (error) {
-            message.error('Error al obtener el arqueo de caja');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleCloseCashRegister = async (values) => {
-        setLoading(true);
-        try {
-            await cashRegisterService.close(cashRegister.id, {
-                closingAmount: values.closingAmount,
-                notes: values.notes
-            });
-            message.success('Caja cerrada exitosamente');
-            setIsCloseModalVisible(false);
-            closeForm.resetFields();
-            fetchCurrentStatus(); // reload, so we return to the "Caja Cerrada" screen
-        } catch (error) {
-            message.error(error.response?.data?.message || 'Error al cerrar la caja');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-
+    const [form] = Form.useForm<OpenCashFormValues>();
 
 
     return (
@@ -188,7 +295,15 @@ const CashPage = () => {
                         }}>
                             <div>
                                 <Title level={4} style={{margin: 0, color: '#52c41a'}}>Caja Operativa</Title>
-                                <Text type="secondary">Monto de apertura: <b>${cashRegister.openingAmount}</b></Text>
+                                <Text type="secondary">
+                                    Monto de apertura:{' '}
+                                    <b>
+                                        {cashRegister.openingAmount.toLocaleString('es-AR', {
+                                            style: 'currency',
+                                            currency: 'ARS',
+                                        })}
+                                    </b>
+                                </Text>
                             </div>
                             <Space wrap>
                                 <Button
@@ -206,14 +321,14 @@ const CashPage = () => {
 
                     {/* bottom table: history */}
                     <Card title="Historial de Movimientos de Hoy">
-                        <Table
-                            dataSource={movements}
-                            columns={columns}
-                            rowKey="id"
-                            loading={loading}
-                            pagination={{pageSize: 5}}
-                            scroll={{x: 'max-content'}} // activates the horizontal scroll
-                        />
+                      <Table<CashMovementResponse>
+                          dataSource={movements}
+                          columns={columns}
+                          rowKey="id"
+                          loading={loading}
+                          pagination={{ pageSize: 5 }}
+                          scroll={{ x: 'max-content' }}
+                      />
                     </Card>
 
                 </Space>
