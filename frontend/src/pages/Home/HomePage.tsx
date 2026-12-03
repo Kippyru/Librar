@@ -11,6 +11,7 @@ import {
     ShoppingCartOutlined,
     UserAddOutlined,
     WalletOutlined,
+    EnvironmentOutlined,
 } from '@ant-design/icons';
 
 import { getUserRole } from '../../utils/auth';
@@ -93,7 +94,14 @@ const SECTIONS: HomeSection[] = [
                 description: 'Ventas y resultados',
                 icon: <BarChartOutlined />,
                 adminOnly: true,
-            },
+          },
+          {
+                          path: '/sucursales',
+                          title: 'Sucursales',
+                          description: 'Sucursales y sus empleados',
+                          icon: <EnvironmentOutlined />,
+                          adminOnly: true,
+                      },
             {
                 path: '/register',
                 title: 'Empleados',
