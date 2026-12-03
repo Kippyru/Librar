@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -35,6 +36,11 @@ public interface StockSucursalRepository extends JpaRepository<StockSucursal, Lo
     Optional<StockSucursal> findForUpdate(
             @Param("productId") Long productId,
             @Param("sucursalId") Long sucursalId
+    );
+
+    List<StockSucursal> findAllBySucursal_IdAndProduct_IdIn(
+            Long sucursalId,
+            Collection<Long> productIds
     );
 
 }

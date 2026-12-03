@@ -61,7 +61,9 @@ const POSPage = () => {
     const [contextError, setContextError] = useState<string | null>(null);
     const [submittingSale, setSubmittingSale] = useState(false);
     //ete es para el barcode search
-    const searchInputRef = useRef<InputRef>(null);
+  const searchInputRef = useRef<InputRef>(null);
+
+  const saleSubmissionLock = useRef(false);
 
     const [mixedPayments, setMixedPayments] = useState<
         Record<IndividualPaymentMethod, number>
@@ -134,12 +136,27 @@ const POSPage = () => {
     }, []);
 
     const addToCart = (product: PosProduct) => {
+        if (product.stockAvailable <= 0) {
+            message.warning(`${product.name} no tiene stock disponible.`);
+            return;
+        }
+
         setCart((currentCart) => {
             const existingItem = currentCart.find(
                 (item) => item.product.id === product.id,
             );
 
             if (existingItem) {
+                if (
+                    existingItem.quantity >= product.stockAvailable
+                ) {
+                    message.warning(
+                        `Stock insuficiente. Disponible: ${product.stockAvailable}.`,
+                    );
+
+                    return currentCart;
+                }
+
                 return currentCart.map((item) =>
                     item.product.id === product.id
                         ? { ...item, quantity: item.quantity + 1 }
@@ -182,8 +199,24 @@ const POSPage = () => {
         searchInputRef.current?.focus();
     };
 
-    const updateQuantity = (productId: number, quantity: number | null) => {
+    const updateQuantity = (
+        productId: number,
+        quantity: number | null,
+    ) => {
         if (quantity == null || !Number.isInteger(quantity) || quantity < 1) {
+            return;
+        }
+
+        const item = cart.find(
+            (item) => item.product.id === productId,
+        );
+
+        if (!item) return;
+
+        if (quantity > item.product.stockAvailable) {
+            message.warning(
+                `Stock insuficiente. Disponible: ${item.product.stockAvailable}.`,
+            );
             return;
         }
 
@@ -204,7 +237,10 @@ const POSPage = () => {
 
     const [cashRegister, setCashRegister] = useState<CashRegisterResponse | null>(null);
 
-    const confirmSale = async () => {
+  const confirmSale = async () => {
+    if (saleSubmissionLock.current) {
+        return;
+    }
         if (!user || !cashRegister) {
             message.error('No se pudo identificar al usuario o la caja.');
             return;
@@ -264,10 +300,11 @@ const POSPage = () => {
             })),
         };
 
+        saleSubmissionLock.current = true;
         setSubmittingSale(true);
 
         try {
-            const sale = await posService.registerSale(user.id, request);
+            const sale = await posService.registerSale(request);
 
             message.success(
                 `Venta #${sale.id} registrada correctamente. Total: ${formatCurrency(sale.totalAmount)}`
@@ -297,7 +334,8 @@ const POSPage = () => {
             // Si cambió algún precio o impuesto, se refresca el listado
             await searchProducts(query);
         } finally {
-            setSubmittingSale(false);
+              saleSubmissionLock.current = false;
+              setSubmittingSale(false);
         }
     };
 
@@ -324,7 +362,10 @@ const POSPage = () => {
                 console.error('Error al cargar el contexto del POS:', error);
 
                 setContextError(
-                    'No se pudo obtener el usuario o la caja abierta.'
+                    getErrorMessage(
+                        error,
+                        'No se pudo obtener el usuario o la caja abierta.'
+                    )
                 );
             } finally {
                 setLoadingContext(false);
@@ -347,7 +388,19 @@ const POSPage = () => {
             title: 'Producto',
             dataIndex: 'name',
             key: 'name',
-        },
+      },
+      {
+          title: 'Stock',
+          dataIndex: 'stockAvailable',
+          key: 'stockAvailable',
+          width: 130,
+          render: (stock: number) =>
+              stock <= 0 ? (
+                  <Tag color="red">SIN STOCK</Tag>
+              ) : (
+                  <Tag color="green">{stock} disponibles</Tag>
+              ),
+      },
         {
             title: 'Precio',
             dataIndex: 'finalPrice',
@@ -371,7 +424,8 @@ const POSPage = () => {
             render: (_, product) => (
                 <Button
                     type="primary"
-                    icon={<PlusOutlined />}
+                icon={<PlusOutlined />}
+                disabled={product.stockAvailable <= 0}
                     onClick={() => addToCart(product)}
                 >
                     Agregar

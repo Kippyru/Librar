@@ -17,6 +17,7 @@ import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -42,6 +43,7 @@ public class ProductServiceImpl implements ProductService {
     private final TaxResolverService taxResolverService;
     private final SucursalRepository sucursalRepository;
     private final StockSucursalRepository stockSucursalRepository;
+    private final UserRepository userRepository;
 
     @Transactional
     @Override
@@ -261,21 +263,69 @@ public class ProductServiceImpl implements ProductService {
     @Transactional
     public List<PosProductResponseDto> searchForPos(String query) {
 
+        String username = SecurityContextHolder.getContext()
+                .getAuthentication()
+                .getName();
+
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Usuario autenticado no encontrado"
+                ));
+
+        if (user.getSucursal() == null) {
+            throw new IllegalStateException(
+                    "El usuario no tiene una sucursal asignada"
+            );
+        }
+
+        Long sucursalId = user.getSucursal().getId();
+
         List<Product> products = (query == null || query.isBlank())
                 ? productRepository.findAllByActiveOrderByNameAsc(true)
                 : productRepository.search(query.trim());
 
+        if (products.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> productIds = products.stream()
+                .map(Product::getId)
+                .toList();
+
+        Map<Long, Integer> stockByProductId =
+                stockSucursalRepository
+                        .findAllBySucursal_IdAndProduct_IdIn(
+                                sucursalId,
+                                productIds
+                        )
+                        .stream()
+                        .collect(Collectors.toMap(
+                                stock -> stock.getProduct().getId(),
+                                stock -> stock.getAmount() != null
+                                        ? stock.getAmount()
+                                        : 0
+                        ));
+
         TaxResolverService.TaxContext taxContext =
-                taxResolverService.context(TaxOperation.SALE, LocalDate.now());
+                taxResolverService.context(
+                        TaxOperation.SALE,
+                        LocalDate.now()
+                );
 
         return products.stream()
                 .map(product -> {
+
                     Long categoryId = product.getCategory() != null
                             ? product.getCategory().getId()
                             : null;
 
                     BigDecimal taxRate = PriceCalculator.totalRate(
-                            taxResolverService.resolve(taxContext, product.getId(), categoryId));
+                            taxResolverService.resolve(
+                                    taxContext,
+                                    product.getId(),
+                                    categoryId
+                            )
+                    );
 
                     return new PosProductResponseDto(
                             product.getId(),
@@ -283,7 +333,14 @@ public class ProductServiceImpl implements ProductService {
                             product.getName(),
                             product.getSellingPrice(),
                             taxRate,
-                            PriceCalculator.finalUnitPrice(product.getSellingPrice(), taxRate)
+                            PriceCalculator.finalUnitPrice(
+                                    product.getSellingPrice(),
+                                    taxRate
+                            ),
+                            stockByProductId.getOrDefault(
+                                    product.getId(),
+                                    0
+                            )
                     );
                 })
                 .toList();

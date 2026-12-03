@@ -9,6 +9,7 @@ public record PosProductResponseDto(
         String name,
         BigDecimal sellingPrice, // neto, sin impuestos
         BigDecimal taxRate,      // % total de impuestos aplicados
-        BigDecimal finalPrice    // precio al público: es el que se cobra
+        BigDecimal finalPrice ,   // precio al público: es el que se cobra
+        Integer stockAvailable
 ) {
 }

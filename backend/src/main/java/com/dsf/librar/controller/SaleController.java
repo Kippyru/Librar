@@ -19,11 +19,14 @@ public class SaleController {
 
     private final SaleService saleService;
 
-    @PostMapping("/user/{userId}")
+    //esto se hizo asi... porq si no cualquier usuario autenticado podría mandar el ID de otro usuario
+    @PostMapping
     public ResponseEntity<SaleResponseDto> register(
-            @PathVariable Long userId,
-            @Valid @RequestBody SaleRequestDto request) {
-        return new ResponseEntity<>(saleService.register(userId, request), HttpStatus.CREATED);
+            @Valid @RequestBody SaleRequestDto request
+    ) {
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(saleService.register(request));
     }
 
     @GetMapping("/{id}")

@@ -64,6 +64,7 @@ export interface PosProduct {
     sellingPrice: number; // neto, sin impuestos
     taxRate: number;      // % total de impuestos aplicados
     finalPrice: number;   // precio al público: es el que se cobra
+    stockAvailable: number;
 }
 
 // Se mantiene por compatibilidad con otras pantallas que lo importen
@@ -94,11 +95,10 @@ export const posService = {
     },
 
     registerSale: async (
-        userId: number,
         request: SaleRequest
     ): Promise<SaleResponse> => {
         const response = await axiosClient.post<SaleResponse>(
-            `/api/sales/user/${userId}`,
+            '/api/sales',
             request
         );
 
