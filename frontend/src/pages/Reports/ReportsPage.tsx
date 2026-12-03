@@ -29,9 +29,8 @@ import {
 import './ReportsPage.css';
 
 import { reportService } from '../../services/ReportService';
-import { sucursalService } from '../../services/SucursalService';
 
-import type { SucursalResponse } from '../../services/SucursalService';
+import { useSucursales } from '../../hooks/useSucursalData';
 
 import type {
     CashMovementReportItem,
@@ -123,7 +122,11 @@ const ReportsPage = () => {
     const [exportingMovements, setExportingMovements] = useState(false);
 
     const [report, setReport] = useState<ReportResponse | null>(null);
-    const [sucursales, setSucursales] = useState<SucursalResponse[]>([]);
+    const { data: sucursales = [], isError: sucursalesError } = useSucursales();
+
+    useEffect(() => {
+        if (sucursalesError) message.error('No se pudieron cargar las sucursales.');
+    }, [sucursalesError]);
 
     const [dateRange, setDateRange] = useState<[Dayjs, Dayjs]>([
         dayjs().startOf('month'),
@@ -148,24 +151,6 @@ const ReportsPage = () => {
 
     const [movementsPage, setMovementsPage] = useState(0);
     const [movementsSize, setMovementsSize] = useState(PAGE_SIZE);
-
-    // Cargar sucursales.
-    useEffect(() => {
-        const loadSucursales = async () => {
-            try {
-                const data = await sucursalService.list();
-
-                setSucursales(
-                    data.filter(sucursal => sucursal.active)
-                );
-            } catch (error) {
-                console.error('Error loading sucursales:', error);
-                message.error('No se pudieron cargar las sucursales.');
-            }
-        };
-
-        loadSucursales();
-    }, []);
 
     // Obtener el reporte.
     const loadReport = useCallback(async () => {
@@ -504,7 +489,9 @@ const ReportsPage = () => {
                             value={selectedSucursal}
                             onChange={setSelectedSucursal}
                             options={sucursales.map(sucursal => ({
-                                label: sucursal.name,
+                                label: sucursal.active
+                                    ? sucursal.name
+                                    : `${sucursal.name} (dada de baja)`,
                                 value: sucursal.id,
                             }))}
                             style={{ width: '100%', marginTop: 8 }}
