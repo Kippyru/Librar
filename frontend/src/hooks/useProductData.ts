@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { axiosClient } from '../services/axiosClient';
 import { categoryService } from '../services/categoryService';
 import type { Product, Supplier } from '../types/productTypes';
+import { supplierService } from '../services/supplierService';
+import { SUPPLIERS_KEY } from './useSupplierData';
 
 // Prefijo común: invalidar PRODUCTS_KEY refresca activos e inactivos juntos
 export const PRODUCTS_KEY = ['products'] as const;
@@ -29,12 +31,12 @@ export const useCategories = () =>
         queryFn: () => categoryService.getAll(),
     });
 
+// Para el formulario de producto: comparte caché con la pantalla de proveedores
+// y solo ofrece proveedores activos.
 export const useSuppliers = () =>
-    useQuery({
-        queryKey: ['suppliers'],
-        staleTime: 10 * 60_000,
-        refetchOnWindowFocus: false,
-        // TODO: ajustá la ruta/servicio a como tengas proveedores en tu backend
-        queryFn: async () =>
-            (await axiosClient.get<Supplier[]>('/api/supplier/list')).data,
-    });
+  useQuery({
+    queryKey: SUPPLIERS_KEY,
+    staleTime: 60_000,
+    queryFn: () => supplierService.getAll(),
+    select: (suppliers) => suppliers.filter((supplier) => supplier.active),
+  });
