@@ -6,6 +6,8 @@ public record SaleDetailResponseDto(
         Long id,
         Long productId,
         Integer quantity,
+        BigDecimal taxRate,
+        BigDecimal taxAmount,
         BigDecimal unitPrice,
         BigDecimal subtotal
 ) {

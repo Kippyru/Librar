@@ -7,11 +7,14 @@ import com.dsf.librar.enums.*;
 import com.dsf.librar.mapper.SaleMapper;
 import com.dsf.librar.repository.*;
 import com.dsf.librar.service.SaleService;
+import com.dsf.librar.service.TaxResolverService;
+import com.dsf.librar.util.PriceCalculator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -26,6 +29,7 @@ public class SaleServiceImpl implements SaleService {
     private final ProductRepository productRepository;
     private final CashMovementRepository cashMovementRepository;
     private final SaleMapper saleMapper;
+    private final TaxResolverService taxResolverService;
 
 
     @Override
@@ -65,9 +69,15 @@ public class SaleServiceImpl implements SaleService {
         sale.setCreatedAt(LocalDateTime.now());
         sale.setStatus(SaleStatus.COMPLETED);
 
-        BigDecimal totalAmount = BigDecimal.ZERO;
+        // Taxes: one context per sale (2 queries), then each product is resolved in memory
+        TaxResolverService.TaxContext taxContext =
+                taxResolverService.context(TaxOperation.SALE, LocalDate.now());
 
-        // Process details and calculate the total using database prices
+        // totalAmount = what the customer pays (taxes included)
+        BigDecimal totalAmount = BigDecimal.ZERO;
+        BigDecimal totalTax = BigDecimal.ZERO;
+
+        // Process details and calculate everything server-side using database prices
         for (var detailRequest : request.details()) {
 
             Product product = productRepository.findById(detailRequest.productId())
@@ -76,22 +86,42 @@ public class SaleServiceImpl implements SaleService {
                                     "Producto no encontrado: "
                                             + detailRequest.productId()));
 
+            if (!Boolean.TRUE.equals(product.getActive())) {
+                throw new IllegalStateException(
+                        "El producto está dado de baja: " + product.getName());
+            }
+
+            Long categoryId = product.getCategory() != null
+                    ? product.getCategory().getId()
+                    : null;
+
+            BigDecimal taxRate = PriceCalculator.totalRate(
+                    taxResolverService.resolve(taxContext, product.getId(), categoryId));
+
+            BigDecimal quantity = BigDecimal.valueOf(detailRequest.quantity());
+            BigDecimal netUnitPrice = product.getSellingPrice();
+            BigDecimal finalUnitPrice = PriceCalculator.finalUnitPrice(netUnitPrice, taxRate);
+
             // Stock validation and subtraction will be added later
-            BigDecimal subtotal = product.getSellingPrice()
-                    .multiply(BigDecimal.valueOf(detailRequest.quantity()));
+            BigDecimal subtotal = finalUnitPrice.multiply(quantity);
+            BigDecimal taxAmount = subtotal.subtract(netUnitPrice.multiply(quantity));
 
             totalAmount = totalAmount.add(subtotal);
+            totalTax = totalTax.add(taxAmount);
 
             SaleDetail detail = new SaleDetail();
             detail.setProduct(product);
             detail.setQuantity(detailRequest.quantity());
-            detail.setUnitPrice(product.getSellingPrice());
-            detail.setSubtotal(subtotal);
+            detail.setUnitPrice(netUnitPrice);   // net price, as before
+            detail.setTaxRate(taxRate);          // snapshot: later rate changes don't alter this sale
+            detail.setTaxAmount(taxAmount);
+            detail.setSubtotal(subtotal);        // line total, taxes included
 
             sale.addDetail(detail);
         }
 
         sale.setTotalAmount(totalAmount);
+        sale.setTaxAmount(totalTax);
 
         // Validate and associate payments
         BigDecimal totalPayments = BigDecimal.ZERO;
@@ -132,7 +162,8 @@ public class SaleServiceImpl implements SaleService {
         // The payments must cover the entire sale
         if (totalPayments.compareTo(totalAmount) != 0) {
             throw new IllegalArgumentException(
-                    "La suma de los pagos debe coincidir con el total de la venta");
+                    "La suma de los pagos debe coincidir con el total de la venta ("
+                            + totalAmount + "). Actualizá los precios e intentá de nuevo");
         }
 
         // Validate the overall payment method

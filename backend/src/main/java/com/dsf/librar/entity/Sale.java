@@ -68,4 +68,7 @@ public class Sale {
         payments.add(payment);
         payment.setSale(this);
     }
+
+    @Column(name = "tax_amount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal taxAmount = BigDecimal.ZERO;
 }

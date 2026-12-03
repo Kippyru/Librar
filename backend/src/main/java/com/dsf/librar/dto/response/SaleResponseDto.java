@@ -13,6 +13,7 @@ public record SaleResponseDto(
         Long sucursalId,
         Long cashRegisterId,
         BigDecimal totalAmount,
+        BigDecimal taxAmount,
         PaymentMethod paymentMethod,
         SaleStatus status,
         LocalDateTime createdAt,
