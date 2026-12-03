@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.util.List;
 
+@CrossOrigin
 @RestController
 @RequestMapping("/api/taxes/{taxId}/rates")
 @RequiredArgsConstructor
@@ -48,6 +49,17 @@ public class TaxRateController {
     ) {
         return ResponseEntity.ok(
                 taxRateService.getCurrentRate(taxId)
+        );
+    }
+
+    @PutMapping("/{rateId}")
+    public ResponseEntity<TaxRateResponseDto> update(
+            @PathVariable Long taxId,
+            @PathVariable Long rateId,
+            @Valid @RequestBody TaxRateRequestDto dto
+    ) {
+        return ResponseEntity.ok(
+                taxRateService.update(taxId, rateId, dto)
         );
     }
 

@@ -55,7 +55,7 @@ public class TaxRateServiceImpl implements TaxRateService {
             );
         }
 
-        validateNoOverlap(taxId, dto.validFrom(), validUntil);
+        validateNoOverlap(taxId, null, dto.validFrom(), validUntil);
 
         TaxRate rate = new TaxRate();
         rate.setTax(tax);
@@ -168,6 +168,7 @@ public class TaxRateServiceImpl implements TaxRateService {
 
     private void validateNoOverlap(
             Long taxId,
+            Long ignoredRateId,
             LocalDate validFrom,
             LocalDate validUntil
     ) {
@@ -175,6 +176,8 @@ public class TaxRateServiceImpl implements TaxRateService {
         boolean overlaps = taxRateRepository
                 .findByTaxIdOrderByValidFromDesc(taxId)
                 .stream()
+                .filter(existing -> ignoredRateId == null
+                        || !existing.getId().equals(ignoredRateId))
                 .anyMatch(existing -> {
 
                     LocalDate existingStart = existing.getValidFrom();
@@ -210,5 +213,38 @@ public class TaxRateServiceImpl implements TaxRateService {
                 .orElseThrow(() -> new EntityNotFoundException(
                         "No se encontró el impuesto con ID: " + id
                 ));
+    }
+
+    @Override
+    @Transactional
+    public TaxRateResponseDto update(Long taxId, Long rateId, TaxRateRequestDto dto) {
+
+        // Mismo bloqueo que en create: evita que dos pedidos cambien tasas del impuesto a la vez
+        Tax tax = taxRepository.findByIdForUpdate(taxId)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "No se encontró el impuesto con ID: " + taxId
+                ));
+
+        TaxRate rate = taxRateRepository.findById(rateId)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "No se encontró la tasa con ID: " + rateId
+                ));
+
+        if (!rate.getTax().getId().equals(taxId)) {
+            throw new IllegalArgumentException(
+                    "La tasa no pertenece al impuesto indicado"
+            );
+        }
+
+        validateRate(tax, dto);
+
+        // Se compara contra las OTRAS tasas del impuesto (no contra sí misma)
+        validateNoOverlap(taxId, rateId, dto.validFrom(), dto.validUntil());
+
+        rate.setValue(dto.value());
+        rate.setValidFrom(dto.validFrom());
+        rate.setValidUntil(dto.validUntil());
+
+        return taxRateMapper.toResponseDto(taxRateRepository.save(rate));
     }
 }

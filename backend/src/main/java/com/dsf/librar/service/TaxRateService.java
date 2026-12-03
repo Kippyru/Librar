@@ -14,6 +14,8 @@ public interface TaxRateService {
 
     TaxRateResponseDto getCurrentRate(Long taxId);
 
+    TaxRateResponseDto update(Long taxId, Long rateId, TaxRateRequestDto dto);
+
     TaxRateResponseDto closeRate(
             Long taxId,
             Long rateId,
