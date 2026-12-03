@@ -1,8 +1,11 @@
 package com.dsf.librar.repository;
 
 import com.dsf.librar.entity.StockSucursal;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -21,5 +24,17 @@ public interface StockSucursalRepository extends JpaRepository<StockSucursal, Lo
                 WHERE s.amount <= s.product.minimumStock
             """)
     List<StockSucursal> findLowStock();
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+    SELECT s
+    FROM StockSucursal s
+    WHERE s.product.id = :productId
+      AND s.sucursal.id = :sucursalId
+""")
+    Optional<StockSucursal> findForUpdate(
+            @Param("productId") Long productId,
+            @Param("sucursalId") Long sucursalId
+    );
 
 }

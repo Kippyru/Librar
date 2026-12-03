@@ -1,8 +1,10 @@
 package com.dsf.librar.controller;
 
+import com.dsf.librar.dto.request.StockAddRequestDto;
 import com.dsf.librar.dto.request.StockSucursalRequestDto;
 import com.dsf.librar.dto.response.StockSucursalResponseDto;
 import com.dsf.librar.service.StockSucursalService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +25,13 @@ public class StockSucursalController {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(stockSucursalService.createStockSucursal(dto));
+    }
+
+    @PostMapping("/add")
+    public ResponseEntity<StockSucursalResponseDto> addStock(
+            @Valid @RequestBody StockAddRequestDto dto) {
+
+        return ResponseEntity.ok(stockSucursalService.addStock(dto));
     }
 
     @GetMapping("/list/{id}")

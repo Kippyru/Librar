@@ -1,5 +1,6 @@
 package com.dsf.librar.service.impl;
 
+import com.dsf.librar.dto.request.StockAddRequestDto;
 import com.dsf.librar.dto.request.StockSucursalRequestDto;
 import com.dsf.librar.dto.response.StockSucursalResponseDto;
 import com.dsf.librar.entity.Product;
@@ -10,6 +11,8 @@ import com.dsf.librar.repository.ProductRepository;
 import com.dsf.librar.repository.StockSucursalRepository;
 import com.dsf.librar.repository.SucursalRepository;
 import com.dsf.librar.service.StockSucursalService;
+import com.dsf.librar.service.UserService;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -24,6 +27,7 @@ public class StockSucursalImpl implements StockSucursalService {
     private final ProductRepository productRepository;
     private final SucursalRepository sucursalRepository;
     private final StockSucursalMapper stockSucursalMapper;
+    private final UserService userService;
 
     @Override
     @Transactional
@@ -122,6 +126,52 @@ public class StockSucursalImpl implements StockSucursalService {
                             + stock.getProduct().getMinimumStock()
             );
         }
+    }
+
+    @Override
+    @Transactional
+    public StockSucursalResponseDto addStock(StockAddRequestDto dto) {
+
+        // La sucursal sale del usuario autenticado, NUNCA del cuerpo del pedido
+        Long sucursalId = userService.getMe().getSucursal();
+
+        if (sucursalId == null) {
+            throw new IllegalStateException(
+                    "Tu usuario no tiene una sucursal asignada: no puede modificar el stock"
+            );
+        }
+
+        Product product = productRepository.findById(dto.productId())
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "No se encontró el producto con ID: " + dto.productId()
+                ));
+
+        if (!Boolean.TRUE.equals(product.getActive())) {
+            throw new IllegalStateException(
+                    "El producto está dado de baja: " + product.getName()
+            );
+        }
+
+        Sucursal sucursal = sucursalRepository.findById(sucursalId)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "No se encontró la sucursal con ID: " + sucursalId
+                ));
+
+        // Bloquea la fila: dos empleados sumando a la vez no se pisan (se suman ambos)
+        StockSucursal stock = stockSucursalRepository
+                .findForUpdate(product.getId(), sucursalId)
+                .orElseGet(() -> {
+                    StockSucursal created = new StockSucursal();
+                    created.setProduct(product);
+                    created.setSucursal(sucursal);
+                    created.setAmount(0);
+                    return created;
+                });
+
+        stock.setAmount(stock.getAmount() + dto.quantity());
+
+        // TODO: usá el mapper que ya tengas (el nombre puede variar)
+        return stockSucursalMapper.toDto(stockSucursalRepository.save(stock));
     }
 
 
