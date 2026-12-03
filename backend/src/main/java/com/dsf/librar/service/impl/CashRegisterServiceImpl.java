@@ -32,6 +32,7 @@ public class CashRegisterServiceImpl implements CashRegisterService {
     private final SalePaymentRepository salePaymentRepository;
 
     @Override
+    @Transactional
     public CashRegisterResponseDto open(Long sucursalId, CashRegisterOpenRequestDto request) {
 
         if (cashRegisterRepository.existsBySucursalIdAndStatus(sucursalId, CashRegisterStatus.OPEN)) {
@@ -45,14 +46,27 @@ public class CashRegisterServiceImpl implements CashRegisterService {
         cashRegister.setStatus(CashRegisterStatus.OPEN);
         cashRegister.setNotes(request.notes());
 
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
 
         String username = authentication.getName();
 
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() ->
-                        new RuntimeException("Usuario no encontrado")
+                        new IllegalArgumentException("Usuario no encontrado")
                 );
+
+        if (user.getSucursal() == null) {
+            throw new IllegalStateException(
+                    "El usuario no tiene una sucursal asignada"
+            );
+        }
+
+        if (!user.getSucursal().getId().equals(sucursalId)) {
+            throw new IllegalStateException(
+                    "No podés abrir una caja para otra sucursal"
+            );
+        }
 
         cashRegister.setUser(user);
 
