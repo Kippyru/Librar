@@ -1,6 +1,8 @@
 package com.dsf.librar.controller;
 
+import com.dsf.librar.dto.request.ProductBulkPriceUpdateRequestDto;
 import com.dsf.librar.dto.request.ProductRequestDto;
+import com.dsf.librar.dto.response.PosProductResponseDto;
 import com.dsf.librar.dto.response.ProductResponseDto;
 import com.dsf.librar.service.ProductService;
 import jakarta.validation.Valid;
@@ -38,8 +40,9 @@ public class ProductController {
     }
 
     @GetMapping("/list")
-    public List<ProductResponseDto> listProducts() {
-        return productService.listProducts();
+    public List<ProductResponseDto> listProducts(
+            @RequestParam(defaultValue = "true") boolean active) {
+        return productService.listProducts(active);
     }
 
     @GetMapping("/list/{id}")
@@ -72,5 +75,20 @@ public class ProductController {
     public ResponseEntity<String> deleteProduct(@PathVariable Long id) {
         productService.deleteProduct(id);
         return ResponseEntity.status(HttpStatus.CREATED).body("Productos eliminados exitosamente");
+    }
+
+    @PutMapping("/prices/bulk")
+    public ResponseEntity<String> updatePrices(
+            @Valid @RequestBody ProductBulkPriceUpdateRequestDto dto) {
+
+        productService.updatePrices(dto);
+        return ResponseEntity.ok("Precios actualizados exitosamente");
+    }
+
+    @GetMapping("/pos")
+    public ResponseEntity<List<PosProductResponseDto>> searchForPos(
+            @RequestParam(required = false) String q) {
+
+        return ResponseEntity.ok(productService.searchForPos(q));
     }
 }
