@@ -1,2 +1,2 @@
-CREATE INDEX idx_venta_created_at ON venta (created_at);
-CREATE INDEX idx_venta_cash_register ON venta (cash_register_id);
+CREATE INDEX idx_sale_created_at ON sale (created_at);
+CREATE INDEX idx_sale_cash_register ON sale (cash_register_id);
