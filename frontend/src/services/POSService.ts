@@ -37,8 +37,10 @@ export interface SaleDetailResponse {
     id: number;
     productId: number;
     quantity: number;
-    unitPrice: number;
-    subtotal: number;
+    unitPrice: number; // neto
+    taxRate: number;   // % total de impuestos de la línea
+    taxAmount: number; // impuestos de la línea
+    subtotal: number;  // total de la línea, impuestos incluidos
 }
 
 export interface SaleResponse {
@@ -46,12 +48,25 @@ export interface SaleResponse {
     userId: number;
     sucursalId: number;
     cashRegisterId: number;
-    totalAmount: number;
+    totalAmount: number; // lo que pagó el cliente, impuestos incluidos
+    taxAmount: number;   // cuánto de ese total son impuestos
     paymentMethod: SaleRequest['paymentMethod'];
     status: string;
     createdAt: string;
     details: SaleDetailResponse[];
 }
+
+// Producto tal como lo ve el POS (lo calcula el backend; no trae costo de compra)
+export interface PosProduct {
+    id: number;
+    barcode: string;
+    name: string;
+    sellingPrice: number; // neto, sin impuestos
+    taxRate: number;      // % total de impuestos aplicados
+    finalPrice: number;   // precio al público: es el que se cobra
+}
+
+// Se mantiene por compatibilidad con otras pantallas que lo importen
 export interface Product {
     id: number;
     barcode: string;
@@ -67,14 +82,13 @@ export interface Product {
 }
 
 export const posService = {
-    searchProducts: async (query: string): Promise<Product[]> => {
+    searchProducts: async (query: string): Promise<PosProduct[]> => {
         const normalizedQuery = query.trim();
 
-        const response = normalizedQuery
-            ? await axiosClient.get<Product[]>('/api/product/search', {
-                params: { q: normalizedQuery },
-            })
-            : await axiosClient.get<Product[]>('/api/product/list');
+        const response = await axiosClient.get<PosProduct[]>(
+            '/api/product/pos',
+            { params: normalizedQuery ? { q: normalizedQuery } : undefined },
+        );
 
         return response.data;
     },
